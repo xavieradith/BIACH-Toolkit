@@ -1,41 +1,69 @@
 /**
- * Point Dose QA Calculator — calculation core.
+ * TDF Gap Correction Calculator — calculation core.
  *
- * kTP = (273.2 + T) / (273.2 + T0) * (P0 / P)
- *   T, T0 in degrees Celsius. T0 is the REFERENCE temperature stated on the
- *   chamber's calibration certificate / the protocol in use (commonly 20 C,
- *   sometimes 22 C) — confirm before use, do not assume the default here
- *   is correct for your setup.
+ * Based on the Orton–Ellis time-dose-fractionation (TDF) model.
  *
- * measuredDose = M * Ndw * kQQ0 * kTP
- *   M is the corrected meter reading (raw reading x 1e-7 in this workflow).
+ *   tdfPerFraction = d^doseExponent * X^-xExponent * 1e-3
+ *     d in cGy per fraction. doseExponent = 1.538 and xExponent = 0.169
+ *     are the standard Ellis TDF constants; X is the average number of
+ *     fractions delivered per week (5 fx/week is conventionally X≈1.4).
  *
- * percentDiff = (measuredDose - closestTpsDose) / closestTpsDose * 100
+ *   gapFactor = (T / (T + G))^gapExponent
+ *     T = treatment days elapsed before the gap, G = gap length in days.
+ *     This calculator defaults gapExponent to 0.169 to match the source
+ *     script it was built from. Published decay-factor work (Orton) more
+ *     commonly cites an exponent of 0.11 for this specific correction —
+ *     the two 0.169/0.11 values are for DIFFERENT parts of the model, and
+ *     the source script reuses 0.169 for both. Treat the default here as
+ *     "faithful to the script it replaces," not as a verified constant —
+ *     confirm which exponent your department's protocol actually uses
+ *     before relying on the output, and change it in Advanced parameters
+ *     if needed.
+ *
+ * Fraction-deficit logic (deviates from the original script — see README):
+ *   remainingTdf = (effectiveTdf - totalTdf) / tdfPerFraction
+ *   extraFractionsNeeded:
+ *     - 0 when remainingTdf >= 0 (delivered/effective dose already meets
+ *       or exceeds the prescribed total — no compensation needed)
+ *     - otherwise the deficit rounded to the nearest whole fraction, with
+ *       ties (x.5) rounding up
+ *   The original script computed extraFractions from abs(remainingTdf)
+ *   unconditionally (even when there was no deficit) and had a rounding
+ *   comparison that could not evaluate as intended due to comparing a
+ *   rounded and an unrounded value. Both are corrected here.
  */
 
-function calculateDose(m, ndw, kqq0, ktp) {
-  return m * ndw * kqq0 * ktp;
+function gapFactor(T, G, gapExponent) {
+  return Math.pow(T / (T + G), gapExponent);
 }
 
-function closestDose(sim_doses, calculated_dose) {
-  let best = sim_doses[0];
-  let bestDiff = Math.abs(sim_doses[0] - calculated_dose);
-  for (let i = 1; i < sim_doses.length; i++) {
-    const diff = Math.abs(sim_doses[i] - calculated_dose);
-    if (diff < bestDiff) {
-      bestDiff = diff;
-      best = sim_doses[i];
-    }
-  }
-  return best;
+function tdfPerFraction(d, X, doseExponent, xExponent) {
+  return Math.pow(d, doseExponent) * Math.pow(X, -xExponent) * 1e-3;
 }
 
-function percentDifference(calculated_dose, closest_sim_dose) {
-  return ((calculated_dose - closest_sim_dose) / closest_sim_dose) * 100;
+function totalTDF(n, tdfFrac) {
+  return n * tdfFrac;
 }
 
-function calcKTP(t0C, tC, p0KPa, pKPa) {
-  return ((273.15 + tC) / (273.15 + t0C)) * (p0KPa / pKPa);
+function treatedTDF(at, tdfFrac) {
+  return at * tdfFrac;
+}
+
+function effectiveTDF(treatedTdf, df) {
+  return treatedTdf * df;
+}
+
+function remainingTDF(effectiveTdf, totalTdf, tdfFrac) {
+  return (effectiveTdf - totalTdf) / tdfFrac;
+}
+
+function roundHalfUp(x) {
+  return Math.floor(x + 0.5);
+}
+
+function extraFractionsNeeded(remainingTdf) {
+  if (remainingTdf >= 0) return 0;
+  return roundHalfUp(Math.abs(remainingTdf));
 }
 
 /* ---------------------------------------------------------
@@ -69,70 +97,77 @@ function clearError() {
 }
 
 function resetReadout() {
-  document.getElementById('out-ktp').textContent = '\u2014';
-  document.getElementById('out-dose').textContent = '\u2014';
-  document.getElementById('out-closest').textContent = '\u2014';
-  document.getElementById('out-diff').textContent = '\u2014';
+  ['out-df', 'out-tdf-frac', 'out-total-tdf', 'out-treated-tdf', 'out-effective-tdf', 'out-remaining-tdf', 'out-extra', 'out-required'].forEach((id) => {
+    document.getElementById(id).textContent = '\u2014';
+  });
   verdictBox.hidden = true;
-  verdictBox.classList.remove('pass', 'fail');
+  verdictBox.classList.remove('pass', 'fail', 'info');
 }
 
 form.addEventListener('submit', function (e) {
   e.preventDefault();
   clearError();
 
-  const tps = [
-    fieldValue('tps-1'),
-    fieldValue('tps-2'),
-    fieldValue('tps-3'),
-    fieldValue('tps-4'),
-    fieldValue('tps-5'),
-  ];
-  const temp = fieldValue('temp');
-  const pressure = fieldValue('pressure');
-  const meterRaw = fieldValue('meter');
-  const ndw = fieldValue('ndw');
-  const kqq0 = fieldValue('kqq0');
-  const t0 = fieldValue('t0');
-  const p0 = fieldValue('p0');
-  const tolerance = fieldValue('tolerance');
+  const T = fieldValue('T');
+  const G = fieldValue('G');
+  const d = fieldValue('d');
+  const n = fieldValue('n');
+  const at = fieldValue('at');
+  const X = fieldValue('X');
+  const gapExponent = fieldValue('gap-exponent');
+  const doseExponent = fieldValue('dose-exponent');
+  const xExponent = fieldValue('x-exponent');
 
-  const allValues = [...tps, temp, pressure, meterRaw, ndw, kqq0, t0, p0, tolerance];
+  const allValues = [T, G, d, n, at, X, gapExponent, doseExponent, xExponent];
   if (allValues.some((v) => Number.isNaN(v))) {
     showError('Enter a numeric value in every field before calculating.');
     resetReadout();
     return;
   }
-  if (pressure <= 0) {
-    showError('Pressure must be greater than zero.');
+  if (T <= 0 || G < 0) {
+    showError('Treatment time before the gap (T) must be greater than zero, and gap length (G) cannot be negative.');
     resetReadout();
     return;
   }
-  if (tps.some((d) => d === 0)) {
-    showError('A TPS reference dose of zero cannot be used as a percent-difference base.');
+  if (d <= 0 || n <= 0 || at < 0 || X <= 0) {
+    showError('Dose per fraction, planned fractions, and fractions-per-week must be greater than zero; fractions delivered cannot be negative.');
+    resetReadout();
+    return;
+  }
+  if (at > n) {
+    showError('Fractions delivered so far cannot exceed the planned total number of fractions.');
     resetReadout();
     return;
   }
 
-  const meter = meterRaw * 1e-7;
-  const ktp = calcKTP(t0, temp, p0, pressure);
-  const dose = calculateDose(meter, ndw, kqq0, ktp);
-  const closest = closestDose(tps, dose);
-  const diff = percentDifference(dose, closest);
+  const df = gapFactor(T, G, gapExponent);
+  const tdfFrac = tdfPerFraction(d, X, doseExponent, xExponent);
+  const totalTdf = totalTDF(n, tdfFrac);
+  const treatedTdf = treatedTDF(at, tdfFrac);
+  const effectiveTdf = effectiveTDF(treatedTdf, df);
+  const remaining = remainingTDF(effectiveTdf, totalTdf, tdfFrac);
+  const extra = extraFractionsNeeded(remaining);
+  const required = at + extra;
 
-  document.getElementById('out-ktp').textContent = fmt(ktp, 5);
-  document.getElementById('out-dose').textContent = fmt(dose, 4) + ' Gy';
-  document.getElementById('out-closest').textContent = fmt(closest, 4) + ' Gy';
-  document.getElementById('out-diff').textContent = (diff >= 0 ? '+' : '') + fmt(diff, 2) + ' %';
+  document.getElementById('out-df').textContent = fmt(df, 4);
+  document.getElementById('out-tdf-frac').textContent = fmt(tdfFrac, 4);
+  document.getElementById('out-total-tdf').textContent = fmt(totalTdf, 3);
+  document.getElementById('out-treated-tdf').textContent = fmt(treatedTdf, 3);
+  document.getElementById('out-effective-tdf').textContent = fmt(effectiveTdf, 3);
+  document.getElementById('out-remaining-tdf').textContent = fmt(remaining, 3);
+  document.getElementById('out-extra').textContent = extra.toString();
+  document.getElementById('out-required').textContent = required.toString();
 
-  const withinTolerance = Math.abs(diff) <= tolerance;
   verdictBox.hidden = false;
-  verdictBox.classList.toggle('pass', withinTolerance);
-  verdictBox.classList.toggle('fail', !withinTolerance);
-  verdictBadge.textContent = withinTolerance ? 'PASS' : 'FAIL';
-  verdictText.textContent = withinTolerance
-    ? `Within \u00b1${fmt(tolerance, 1)}% action tolerance.`
-    : `Outside \u00b1${fmt(tolerance, 1)}% action tolerance \u2014 review before proceeding.`;
+  if (extra === 0) {
+    verdictBox.classList.add('pass');
+    verdictBadge.textContent = 'NO CHANGE';
+    verdictText.textContent = 'The effective dose already meets the prescribed total \u2014 no extra fractions needed for this gap.';
+  } else {
+    verdictBox.classList.add('info');
+    verdictBadge.textContent = `+${extra} FRACTION${extra === 1 ? '' : 'S'}`;
+    verdictText.textContent = `Deliver ${required} fractions in total (${at} already given + ${extra} to compensate for the gap) to reach the prescribed biological effect.`;
+  }
 });
 
 document.getElementById('reset-btn').addEventListener('click', function () {

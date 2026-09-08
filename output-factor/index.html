@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ion Chamber Output Factor Calculator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<div class="frame">
+
+  <header class="masthead">
+    <div class="masthead-top">
+      <h1>Ion Chamber Output Factor Calculator</h1>
+      <a class="back-link" href="../index.html">&larr; All calculators</a>
+    </div>
+    <p class="masthead-sub">Derives absorbed dose to water and an output factor from paired-voltage ionization chamber readings, correcting for ion recombination, polarity effect, and ambient temperature/pressure.</p>
+  </header>
+
+  <main class="workbench">
+
+    <section class="panel panel-input" aria-labelledby="input-heading">
+      <h2 id="input-heading" class="panel-title">Chamber readings</h2>
+
+      <form id="calc-form" novalidate>
+
+        <fieldset class="field-group">
+          <legend>Readings <span class="unit">enter as positive magnitudes, comma- or space-separated</span></legend>
+          <div class="grid-1">
+            <div class="field">
+              <label for="readings-plus300">+300V readings</label>
+              <textarea id="readings-plus300" rows="2" required placeholder="20.12, 20.15, 20.10"></textarea>
+            </div>
+            <div class="field">
+              <label for="readings-plus150">+150V readings</label>
+              <textarea id="readings-plus150" rows="2" required placeholder="19.98, 20.00, 19.95"></textarea>
+            </div>
+            <div class="field">
+              <label for="readings-minus300">&minus;300V readings</label>
+              <textarea id="readings-minus300" rows="2" required placeholder="20.05, 20.08, 20.02"></textarea>
+            </div>
+          </div>
+          <p class="field-hint">Enter the magnitude shown on the electrometer for each reading, regardless of bias polarity &mdash; the calculator treats the &minus;300V set the same way.</p>
+        </fieldset>
+
+        <fieldset class="field-group">
+          <legend>Environmental conditions</legend>
+          <div class="grid-2">
+            <div class="field">
+              <label for="temp">Temperature <span class="unit">&deg;C</span></label>
+              <input type="number" id="temp" step="any" inputmode="decimal" required>
+            </div>
+            <div class="field">
+              <label for="pressure">Pressure <span class="unit">hPa (mbar)</span></label>
+              <input type="number" id="pressure" step="any" inputmode="decimal" min="0.0001" required>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="field-group">
+          <legend>Beam &amp; normalization</legend>
+          <div class="grid-2">
+            <div class="field">
+              <label for="kq">Beam quality correction, k<sub>Q</sub></label>
+              <input type="number" id="kq" step="any" inputmode="decimal" required>
+            </div>
+            <div class="field">
+              <label for="pdd">PDD <span class="unit">%</span></label>
+              <input type="number" id="pdd" step="any" inputmode="decimal" min="0.0001" required>
+            </div>
+          </div>
+        </fieldset>
+
+        <details class="advanced">
+          <summary>Advanced parameters</summary>
+          <div class="advanced-body">
+            <div class="grid-3">
+              <div class="field">
+                <label for="ndw">N<sub>D,w</sub> <span class="unit">Gy/C</span></label>
+                <input type="number" id="ndw" step="any" inputmode="decimal" value="4.77e7" required>
+              </div>
+              <div class="field">
+                <label for="t0">Reference temp T<sub>0</sub> <span class="unit">&deg;C</span></label>
+                <input type="number" id="t0" step="any" inputmode="decimal" value="20.0" required>
+              </div>
+              <div class="field">
+                <label for="p0">Reference pressure P<sub>0</sub> <span class="unit">hPa</span></label>
+                <input type="number" id="p0" step="any" inputmode="decimal" value="1013" required>
+              </div>
+            </div>
+            <div class="grid-1" style="margin-top:12px;">
+              <div class="field">
+                <label for="multiplier">Reading multiplier <span class="unit">applied to every raw reading before use</span></label>
+                <input type="number" id="multiplier" step="any" inputmode="decimal" value="1e-9" required>
+              </div>
+              <p class="field-hint">Default assumes readings are in nanocoulombs (nC) and converts to coulombs (&times;10&#8315;&#8313;). Set to 1 if your readings are already in coulombs.</p>
+            </div>
+          </div>
+        </details>
+
+        <div class="form-actions">
+          <button type="submit" class="btn-primary">Calculate</button>
+          <button type="reset" class="btn-secondary" id="reset-btn">Clear</button>
+        </div>
+
+        <p class="form-error" id="form-error" role="alert" hidden></p>
+
+      </form>
+    </section>
+
+    <section class="panel panel-results" aria-labelledby="results-heading">
+      <h2 id="results-heading" class="panel-title">Results</h2>
+
+      <div class="readout" id="readout">
+
+        <div class="readout-row minor">
+          <span class="readout-label">Avg. +300V <span class="unit">C</span></span>
+          <span class="readout-value" id="out-aavg">&mdash;</span>
+        </div>
+
+        <div class="readout-row minor">
+          <span class="readout-label">Avg. +150V <span class="unit">C</span></span>
+          <span class="readout-value" id="out-bavg">&mdash;</span>
+        </div>
+
+        <div class="readout-row minor">
+          <span class="readout-label">Avg. &minus;300V <span class="unit">C</span></span>
+          <span class="readout-value" id="out-cavg">&mdash;</span>
+        </div>
+
+        <div class="readout-row minor">
+          <span class="readout-label">Mean reading (M<sub>read</sub>) <span class="unit">C</span></span>
+          <span class="readout-value" id="out-mread">&mdash;</span>
+        </div>
+
+        <div class="readout-row minor">
+          <span class="readout-label">Voltage ratio (t)</span>
+          <span class="readout-value" id="out-t">&mdash;</span>
+        </div>
+
+        <div class="readout-row minor">
+          <span class="readout-label">Recombination, k<sub>s</sub></span>
+          <span class="readout-value" id="out-ks">&mdash;</span>
+        </div>
+
+        <div class="readout-row minor">
+          <span class="readout-label">Polarity, k<sub>pol</sub></span>
+          <span class="readout-value" id="out-kpol">&mdash;</span>
+        </div>
+
+        <div class="readout-row minor">
+          <span class="readout-label">Temp/pressure, k<sub>TP</sub></span>
+          <span class="readout-value" id="out-ktp">&mdash;</span>
+        </div>
+
+        <div class="readout-row minor">
+          <span class="readout-label">Corrected reading (M<sub>Q</sub>) <span class="unit">C</span></span>
+          <span class="readout-value" id="out-mq">&mdash;</span>
+        </div>
+
+        <div class="readout-row">
+          <span class="readout-label">Absorbed dose to water, D<sub>w</sub></span>
+          <span class="readout-value" id="out-dw">&mdash;</span>
+        </div>
+
+        <div class="readout-row">
+          <span class="readout-label">Output factor</span>
+          <span class="readout-value" id="out-f">&mdash;</span>
+        </div>
+
+        <div class="verdict" id="verdict" hidden>
+          <span class="verdict-badge" id="verdict-badge">&mdash;</span>
+          <span class="verdict-text" id="verdict-text"></span>
+        </div>
+
+      </div>
+
+      <p class="disclaimer">
+        All calculations run locally in this browser; no input data is transmitted or stored.
+        The k<sub>s</sub> regression coefficients and reading-unit assumptions built into this
+        calculator are documented in script.js and the project README &mdash; confirm both match
+        your chamber, protocol, and calibration certificate before relying on this output.
+      </p>
+
+    </section>
+
+  </main>
+
+  <footer class="colophon">
+    <p>Runs entirely in your browser. Verify against your institution's commissioning protocol before clinical use.</p>
+  </footer>
+
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>

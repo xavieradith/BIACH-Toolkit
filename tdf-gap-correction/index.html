@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TDF Gap Correction Calculator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<div class="frame">
+
+  <header class="masthead">
+    <div class="masthead-top">
+      <h1>TDF Gap Correction Calculator</h1>
+      <a class="back-link" href="../index.html">&larr; All calculators</a>
+    </div>
+    <p class="masthead-sub">Estimates how many additional fractions are needed to compensate for an unplanned treatment gap, using the Orton&ndash;Ellis time-dose-fractionation (TDF) model.</p>
+  </header>
+
+  <main class="workbench">
+
+    <section class="panel panel-input" aria-labelledby="input-heading">
+      <h2 id="input-heading" class="panel-title">Course &amp; gap inputs</h2>
+
+      <form id="calc-form" novalidate>
+
+        <fieldset class="field-group">
+          <legend>Gap timing</legend>
+          <div class="grid-2">
+            <div class="field">
+              <label for="T">Treatment days before gap, T <span class="unit">days</span></label>
+              <input type="number" id="T" step="any" inputmode="decimal" min="0.0001" required>
+            </div>
+            <div class="field">
+              <label for="G">Gap length, G <span class="unit">days</span></label>
+              <input type="number" id="G" step="any" inputmode="decimal" min="0" required>
+            </div>
+          </div>
+          <p class="field-hint">T is the elapsed overall treatment time up to the start of the gap; G is the length of the gap itself.</p>
+        </fieldset>
+
+        <fieldset class="field-group">
+          <legend>Fractionation</legend>
+          <div class="grid-3">
+            <div class="field">
+              <label for="d">Dose per fraction, d <span class="unit">cGy</span></label>
+              <input type="number" id="d" step="any" inputmode="decimal" min="0.0001" required>
+            </div>
+            <div class="field">
+              <label for="n">Planned total fractions, n</label>
+              <input type="number" id="n" step="1" inputmode="numeric" min="1" required>
+            </div>
+            <div class="field">
+              <label for="at">Fractions delivered so far</label>
+              <input type="number" id="at" step="1" inputmode="numeric" min="0" required>
+            </div>
+          </div>
+        </fieldset>
+
+        <details class="advanced">
+          <summary>Advanced parameters</summary>
+          <div class="advanced-body">
+            <div class="grid-3">
+              <div class="field">
+                <label for="X">Fractions per week, X</label>
+                <input type="number" id="X" step="any" inputmode="decimal" value="1.4" required>
+              </div>
+              <div class="field">
+                <label for="dose-exponent">Dose-response exponent</label>
+                <input type="number" id="dose-exponent" step="any" inputmode="decimal" value="1.538" required>
+              </div>
+              <div class="field">
+                <label for="x-exponent">TDF fractions/week exponent</label>
+                <input type="number" id="x-exponent" step="any" inputmode="decimal" value="0.169" required>
+              </div>
+            </div>
+            <div class="grid-1" style="margin-top:12px;">
+              <div class="field">
+                <label for="gap-exponent">Gap decay exponent</label>
+                <input type="number" id="gap-exponent" step="any" inputmode="decimal" value="0.169" required>
+              </div>
+              <p class="field-hint">Defaults to 0.169 to match the original spreadsheet/script. Some published forms of this correction (Orton) use 0.11 instead &mdash; confirm which your department uses.</p>
+            </div>
+          </div>
+        </details>
+
+        <div class="form-actions">
+          <button type="submit" class="btn-primary">Calculate</button>
+          <button type="reset" class="btn-secondary" id="reset-btn">Clear</button>
+        </div>
+
+        <p class="form-error" id="form-error" role="alert" hidden></p>
+
+      </form>
+    </section>
+
+    <section class="panel panel-results" aria-labelledby="results-heading">
+      <h2 id="results-heading" class="panel-title">Results</h2>
+
+      <div class="readout" id="readout">
+
+        <div class="readout-row">
+          <span class="readout-label">Gap correction factor (df)</span>
+          <span class="readout-value" id="out-df">&mdash;</span>
+        </div>
+
+        <div class="readout-row minor">
+          <span class="readout-label">TDF per fraction</span>
+          <span class="readout-value" id="out-tdf-frac">&mdash;</span>
+        </div>
+
+        <div class="readout-row minor">
+          <span class="readout-label">Planned total TDF</span>
+          <span class="readout-value" id="out-total-tdf">&mdash;</span>
+        </div>
+
+        <div class="readout-row minor">
+          <span class="readout-label">TDF delivered before gap</span>
+          <span class="readout-value" id="out-treated-tdf">&mdash;</span>
+        </div>
+
+        <div class="readout-row minor">
+          <span class="readout-label">Effective TDF after gap</span>
+          <span class="readout-value" id="out-effective-tdf">&mdash;</span>
+        </div>
+
+        <div class="readout-row minor">
+          <span class="readout-label">TDF deficit <span class="unit">fraction-equivalents</span></span>
+          <span class="readout-value" id="out-remaining-tdf">&mdash;</span>
+        </div>
+
+        <div class="readout-row">
+          <span class="readout-label">Extra fractions required</span>
+          <span class="readout-value" id="out-extra">&mdash;</span>
+        </div>
+
+        <div class="readout-row">
+          <span class="readout-label">Total fractions required</span>
+          <span class="readout-value" id="out-required">&mdash;</span>
+        </div>
+
+        <div class="verdict" id="verdict" hidden>
+          <span class="verdict-badge" id="verdict-badge">&mdash;</span>
+          <span class="verdict-text" id="verdict-text"></span>
+        </div>
+
+      </div>
+
+      <p class="disclaimer">
+        All calculations run locally in this browser; no input data is transmitted or stored.
+        The TDF model is one of several methods used to compensate for treatment gaps and carries
+        its own assumptions and limitations &mdash; this output is a starting point for discussion
+        with the treating radiation oncologist and physicist, not a replanning directive on its own.
+      </p>
+
+    </section>
+
+  </main>
+
+  <footer class="colophon">
+    <p>Runs entirely in your browser. Verify against your institution's protocol and have the recommendation reviewed before it's used clinically.</p>
+  </footer>
+
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
