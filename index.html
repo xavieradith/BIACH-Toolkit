@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Point Dose QA Calculator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="frame">
+
+  <header class="masthead">
+    <h1>Point Dose QA Calculator</h1>
+    <p class="masthead-sub">Compares a measured point dose against treatment-planning-system reference values using ambient temperature/pressure correction.</p>
+  </header>
+
+  <main class="workbench">
+
+    <section class="panel panel-input" aria-labelledby="input-heading">
+      <h2 id="input-heading" class="panel-title">Measurement inputs</h2>
+
+      <form id="calc-form" novalidate>
+
+        <fieldset class="field-group">
+          <legend>TPS reference doses <span class="unit">Gy</span></legend>
+          <div class="grid-5">
+            <div class="field">
+              <label for="tps-1">1</label>
+              <input type="number" id="tps-1" step="any" inputmode="decimal" required>
+            </div>
+            <div class="field">
+              <label for="tps-2">2</label>
+              <input type="number" id="tps-2" step="any" inputmode="decimal" required>
+            </div>
+            <div class="field">
+              <label for="tps-3">3</label>
+              <input type="number" id="tps-3" step="any" inputmode="decimal" required>
+            </div>
+            <div class="field">
+              <label for="tps-4">4</label>
+              <input type="number" id="tps-4" step="any" inputmode="decimal" required>
+            </div>
+            <div class="field">
+              <label for="tps-5">5</label>
+              <input type="number" id="tps-5" step="any" inputmode="decimal" required>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="field-group">
+          <legend>Environmental conditions</legend>
+          <div class="grid-2">
+            <div class="field">
+              <label for="temp">Temperature <span class="unit">&deg;C</span></label>
+              <input type="number" id="temp" step="any" inputmode="decimal" required>
+            </div>
+            <div class="field">
+              <label for="pressure">Pressure <span class="unit">kPa</span></label>
+              <input type="number" id="pressure" step="any" inputmode="decimal" min="0.0001" required>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="field-group">
+          <legend>Chamber reading</legend>
+          <div class="grid-2">
+            <div class="field">
+              <label for="meter">Meter reading <span class="unit">raw &times; 10&#8315;&#8311;</span></label>
+              <input type="number" id="meter" step="any" inputmode="decimal" required>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="field-group">
+          <legend>Calibration factors</legend>
+          <div class="grid-2">
+            <div class="field">
+              <label for="ndw">N<sub>D,w</sub> <span class="unit">Gy/C</span></label>
+              <input type="number" id="ndw" step="any" inputmode="decimal" value="4.77e7" required>
+            </div>
+            <div class="field">
+              <label for="kqq0">k<sub>Q,Q0</sub></label>
+              <input type="number" id="kqq0" step="any" inputmode="decimal" value="0.994" required>
+            </div>
+            <div class="field">
+              <label for="t0">Reference temp T<sub>0</sub> <span class="unit">&deg;C</span></label>
+              <input type="number" id="t0" step="any" inputmode="decimal" value="20.0" required>
+            </div>
+            <div class="field">
+              <label for="p0">Reference pressure P<sub>0</sub> <span class="unit">kPa</span></label>
+              <input type="number" id="p0" step="any" inputmode="decimal" value="101.3" required>
+            </div>
+            <div class="field">
+              <label for="tolerance">Action tolerance <span class="unit">%</span></label>
+              <input type="number" id="tolerance" step="any" inputmode="decimal" min="0" value="3.0" required>
+            </div>
+          </div>
+        </fieldset>
+
+        <div class="form-actions">
+          <button type="submit" class="btn-primary">Calculate</button>
+          <button type="reset" class="btn-secondary" id="reset-btn">Clear</button>
+        </div>
+
+        <p class="form-error" id="form-error" role="alert" hidden></p>
+
+      </form>
+    </section>
+
+    <section class="panel panel-results" aria-labelledby="results-heading">
+      <h2 id="results-heading" class="panel-title">Results</h2>
+
+      <div class="readout" id="readout">
+
+        <div class="readout-row">
+          <span class="readout-label">k<sub>TP</sub></span>
+          <span class="readout-value" id="out-ktp">&mdash;</span>
+        </div>
+
+        <div class="readout-row">
+          <span class="readout-label">Measured dose</span>
+          <span class="readout-value" id="out-dose">&mdash;</span>
+        </div>
+
+        <div class="readout-row">
+          <span class="readout-label">Closest TPS dose</span>
+          <span class="readout-value" id="out-closest">&mdash;</span>
+        </div>
+
+        <div class="readout-row">
+          <span class="readout-label">Difference</span>
+          <span class="readout-value" id="out-diff">&mdash;</span>
+        </div>
+
+        <div class="verdict" id="verdict" hidden>
+          <span class="verdict-badge" id="verdict-badge">&mdash;</span>
+          <span class="verdict-text" id="verdict-text"></span>
+        </div>
+
+      </div>
+
+      <p class="disclaimer">
+        All calculations run locally in this browser; no input data is transmitted or stored.
+        Reference temperature, pressure, and tolerance depend on the QA protocol and calibration
+        certificate in use at your institution &mdash; confirm the defaults above before relying on
+        this output, and have results independently verified per your department's QA procedure.
+      </p>
+
+    </section>
+
+  </main>
+
+  <footer class="colophon">
+    <p>Runs entirely in your browser. Verify against your institution's QA protocol before clinical use.</p>
+  </footer>
+
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>

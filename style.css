@@ -1,0 +1,333 @@
+/* ---------------------------------------------------------
+   Tokens
+--------------------------------------------------------- */
+:root {
+  --bg:            #EFF1F4;
+  --panel:         #FFFFFF;
+  --border:        #D3D8E0;
+  --border-strong: #AEB6C2;
+  --ink:           #171A21;
+  --ink-muted:     #5B6472;
+  --accent:        #1D4E89;
+  --accent-ink:    #0F3560;
+  --accent-dim:    #E4ECF5;
+  --pass:          #1E7145;
+  --pass-dim:      #E4F3EA;
+  --fail:          #A32F26;
+  --fail-dim:      #FAEAE8;
+
+  --font-ui:   'Archivo', 'Helvetica Neue', Arial, sans-serif;
+  --font-data: 'IBM Plex Mono', 'SFMono-Regular', Consolas, monospace;
+
+  --radius: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+}
+
+/* ---------------------------------------------------------
+   Base
+--------------------------------------------------------- */
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.frame {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 48px 24px 64px;
+}
+
+/* ---------------------------------------------------------
+   Masthead
+--------------------------------------------------------- */
+.masthead {
+  border-bottom: 2px solid var(--ink);
+  padding-bottom: 20px;
+  margin-bottom: 32px;
+}
+
+.masthead h1 {
+  font-family: var(--font-ui);
+  font-weight: 700;
+  font-size: 1.85rem;
+  letter-spacing: -0.01em;
+  margin: 0 0 8px;
+  color: var(--ink);
+}
+
+.masthead-sub {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--ink-muted);
+  font-size: 0.95rem;
+}
+
+/* ---------------------------------------------------------
+   Workbench layout
+--------------------------------------------------------- */
+.workbench {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+@media (max-width: 860px) {
+  .workbench {
+    grid-template-columns: 1fr;
+  }
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.panel-title {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: 0.95rem;
+  margin: 0;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+  color: var(--ink);
+}
+
+/* ---------------------------------------------------------
+   Form / field groups
+--------------------------------------------------------- */
+#calc-form {
+  padding: 4px 20px 20px;
+}
+
+.field-group {
+  border: 0;
+  padding: 16px 0;
+  margin: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.field-group:last-of-type {
+  border-bottom: 0;
+}
+
+.field-group legend {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  padding: 0 0 10px;
+}
+
+.grid-5 {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 16px;
+}
+
+@media (max-width: 520px) {
+  .grid-5 { grid-template-columns: repeat(2, 1fr); }
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field label {
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  font-family: var(--font-ui);
+}
+
+.field label sub {
+  font-size: 0.75em;
+}
+
+.unit {
+  color: var(--ink-muted);
+  font-weight: 400;
+}
+
+.field input {
+  font-family: var(--font-data);
+  font-size: 0.95rem;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.field input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+
+.field input:invalid:not(:placeholder-shown) {
+  border-color: var(--fail);
+}
+
+/* ---------------------------------------------------------
+   Actions
+--------------------------------------------------------- */
+.form-actions {
+  display: flex;
+  gap: 10px;
+  padding-top: 18px;
+}
+
+.btn-primary,
+.btn-secondary {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: 0.9rem;
+  padding: 10px 20px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent-ink);
+}
+
+.btn-primary:hover { background: var(--accent-ink); }
+
+.btn-secondary {
+  background: transparent;
+  color: var(--ink-muted);
+  border-color: var(--border-strong);
+}
+
+.btn-secondary:hover {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.btn-primary:focus-visible,
+.btn-secondary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.form-error {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  background: var(--fail-dim);
+  border: 1px solid var(--fail);
+  border-radius: var(--radius);
+  color: var(--fail);
+  font-size: 0.88rem;
+}
+
+/* ---------------------------------------------------------
+   Results readout
+--------------------------------------------------------- */
+.readout {
+  padding: 8px 20px 4px;
+}
+
+.readout-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.readout-row:last-of-type {
+  border-bottom: 0;
+}
+
+.readout-label {
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+  font-family: var(--font-ui);
+}
+
+.readout-value {
+  font-family: var(--font-data);
+  font-size: 1.15rem;
+  font-weight: 500;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.verdict {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  animation: reveal 220ms ease-out;
+}
+
+.verdict.pass { background: var(--pass-dim); border: 1px solid var(--pass); }
+.verdict.fail { background: var(--fail-dim); border: 1px solid var(--fail); }
+
+.verdict-badge {
+  font-family: var(--font-ui);
+  font-weight: 700;
+  font-size: 0.8rem;
+  padding: 3px 9px;
+  border-radius: 2px;
+}
+
+.verdict.pass .verdict-badge { background: var(--pass); color: #fff; }
+.verdict.fail .verdict-badge { background: var(--fail); color: #fff; }
+
+.verdict-text {
+  font-size: 0.88rem;
+  color: var(--ink);
+}
+
+@keyframes reveal {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.disclaimer {
+  margin: 0;
+  padding: 16px 20px 20px;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: var(--ink-muted);
+  border-top: 1px solid var(--border);
+}
+
+/* ---------------------------------------------------------
+   Footer
+--------------------------------------------------------- */
+.colophon {
+  margin-top: 28px;
+  padding-top: 16px;
+}
+
+.colophon p {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
