@@ -5,40 +5,27 @@
  * voltages/polarities (nominally +300V, +150V, and -300V) are averaged,
  * then combined with recombination (ks), polarity (kpol), and
  * temperature/pressure (kTP) corrections to get a corrected reading,
- * which is converted to absorbed dose to water and then to an output
- * factor relative to a reference percentage depth dose (PDD).
+ * which is converted to absorbed dose to water (Dw) and scaled by PDD
+ * to get dose at d_max (equivalent to cGy/MU for a 100 MU delivery).
  *
- *   mread   = (avg(+300) + avg(+150) + avg(-300)) / 3
+ *   mread   = avg(+300)                        (normal operating voltage/polarity)
  *   t       = avg(+300) / avg(+150)
- *   ks      = 2.337 - 3.636*t + 2.299*t^2      (two-voltage recombination fit)
+ *   ks      = 2.337 - 3.636*t + 2.299*t^2      (TRS-398 pulsed-beam fit, V1/V2 = 2)
  *   kpol    = (avg(+300) + avg(-300)) / (2 * avg(+300))
  *   kTP     = (P0 * (273.2 + T)) / (P * (273.2 + T0))
  *   mq      = mread * kTP * kpol * ks
  *   dw      = mq * kQ * Ndw
- *   f       = dw / (pdd / 100)
+ *   f       = dw / (pdd / 100)                 (Dw at d_max in Gy; = cGy/MU at 100 MU)
  *
- * Notes on interpreting the source script this was built from:
- * - The ks regression coefficients (2.337, -3.636, 2.299) are taken as
- *   written in the source script. Two-voltage recombination coefficients
- *   are protocol- and chamber-specific (see TRS-398 / TG-51 addendum
- *   tables) — confirm these match the table entry for your chamber and
- *   voltage ratio before trusting ks.
- * - kpol and mread are only physically meaningful if all three reading
- *   averages are positive magnitudes (regardless of the bias polarity
- *   used to take them) — this calculator takes Math.abs() of each
- *   average defensively so a negative "minus 300V" entry doesn't
- *   silently produce a near-zero, meaningless kpol.
- * - The source script applied no unit conversion to the raw chamber
- *   readings before using them as charge (C) in the dose equation. Ion
- *   chamber digitizer readings of this magnitude (tens) are far more
- *   commonly in nanocoulombs than coulombs, so this calculator defaults
- *   the "reading multiplier" (Advanced parameters) to 1e-9 (nC → C).
- *   Set it to 1 if your readings are already in coulombs.
- * - PDD is treated here as a percentage (e.g. enter 95.3, not 0.953) and
- *   divided by 100 internally. The source script divided by the raw PDD
- *   value with no /100 step, which only produces a normal-sized output
- *   factor if PDD was entered as a fraction — confirm which convention
- *   your workflow expects.
+ * Notes:
+ * - The ks regression coefficients (2.337, -3.636, 2.299) are the TRS-398
+ *   pulsed-beam constants for V1/V2 = 2 and are valid for 1.00 <= t <= 1.05.
+ *   Confirm these match your protocol, chamber, and voltage ratio.
+ * - Math.abs() is applied to each reading set average so negative-polarity
+ *   entries (-300V) are treated as magnitudes in kpol and t.
+ * - The reading multiplier defaults to 1e-9 (nC -> C). Set to 1 if readings
+ *   are already in coulombs.
+ * - PDD is entered as a percentage (e.g. 95.3) and divided by 100 internally.
  */
 
 function mean(values) {
@@ -74,7 +61,7 @@ function parseReadingList(text) {
     .split(/[,\s]+/)
     .map((s) => s.trim())
     .filter((s) => s.length > 0)
-    .map((s) => parseFloat(s));
+    .map((s) => Number(s));
 }
 
 /* ---------------------------------------------------------
@@ -88,8 +75,8 @@ const verdictBadge = document.getElementById('verdict-badge');
 const verdictText = document.getElementById('verdict-text');
 
 function fieldValue(id) {
-  const el = document.getElementById(id);
-  return el.value.trim() === '' ? NaN : parseFloat(el.value);
+  const raw = document.getElementById(id).value.trim();
+  return raw === '' ? NaN : Number(raw);
 }
 
 function fmt(n, digits = 4) {
@@ -113,7 +100,19 @@ function clearError() {
 }
 
 function resetReadout() {
-  ['out-aavg', 'out-bavg', 'out-cavg', 'out-mread', 'out-t', 'out-ks', 'out-kpol', 'out-ktp', 'out-mq', 'out-dw', 'out-f'].forEach((id) => {
+  [
+    'out-aavg',
+    'out-bavg',
+    'out-cavg',
+    'out-mread',
+    'out-t',
+    'out-ks',
+    'out-kpol',
+    'out-ktp',
+    'out-mq',
+    'out-dw',
+    'out-f',
+  ].forEach((id) => {
     document.getElementById(id).textContent = '\u2014';
   });
   verdictBox.hidden = true;
@@ -138,20 +137,35 @@ form.addEventListener('submit', function (e) {
   const ndw = fieldValue('ndw');
   const multiplier = fieldValue('multiplier');
 
-  if (aReadings.length === 0 || bReadings.length === 0 || cReadings.length === 0 || [...aReadings, ...bReadings, ...cReadings].some((v) => Number.isNaN(v))) {
-    showError('Enter at least one numeric reading, comma- or space-separated, in each of the three reading fields.');
+  if (
+    aReadings.length === 0 ||
+    bReadings.length === 0 ||
+    cReadings.length === 0 ||
+    [...aReadings, ...bReadings, ...cReadings].some((v) => !Number.isFinite(v))
+  ) {
+    showError('Enter at least one valid numeric reading, comma- or space-separated, in each of the three reading fields.');
     resetReadout();
     return;
   }
 
   const scalarValues = [temp, pressure, kQ, pdd, t0, p0, ndw, multiplier];
-  if (scalarValues.some((v) => Number.isNaN(v))) {
-    showError('Enter a numeric value in every field before calculating.');
+  if (scalarValues.some((v) => !Number.isFinite(v))) {
+    showError('Enter a valid numeric value in every field before calculating.');
     resetReadout();
     return;
   }
-  if (pressure <= 0) {
-    showError('Pressure must be greater than zero.');
+  if (pressure <= 0 || p0 <= 0) {
+    showError('Measured and reference pressures must be greater than zero.');
+    resetReadout();
+    return;
+  }
+  if (temp <= -273.2 || t0 <= -273.2) {
+    showError('Measured and reference temperatures must be above absolute zero (-273.2 \u00B0C).');
+    resetReadout();
+    return;
+  }
+  if (kQ <= 0 || ndw <= 0 || multiplier <= 0) {
+    showError('kQ, Nd,w, and reading multiplier must be greater than zero.');
     resetReadout();
     return;
   }
@@ -161,51 +175,10 @@ form.addEventListener('submit', function (e) {
     return;
   }
 
-  // kpol and mread only give physically sensible results (kpol ~1, mread
-  // close in magnitude to each individual reading set) if all three
-  // averages are positive magnitudes — which is how most electrometers
-  // display readings regardless of bias polarity, and is what the
-  // formula below assumes. Math.abs() here makes that assumption
-  // explicit instead of silently requiring the person to enter the
-  // "minus 300V" set as positive numbers.
+  // Use positive magnitudes for all three reading sets so negative-polarity
+  // entries (-300V) don't cancel out in kpol.
   const aavg = Math.abs(mean(aReadings) * multiplier);
   const bavg = Math.abs(mean(bReadings) * multiplier);
   const cavg = Math.abs(mean(cReadings) * multiplier);
 
-  if (aavg === 0 || bavg === 0) {
-    showError('The +300V and +150V average readings must be non-zero (used as denominators).');
-    resetReadout();
-    return;
-  }
-
-  const mread = (aavg + bavg + cavg) / 3;
-  const t = aavg / bavg;
-  const ks = computeKs(t);
-  const kpol = computeKpol(aavg, cavg);
-  const ktp = computeKtp(temp, pressure, t0, p0);
-  const mq = computeMQ(mread, ktp, kpol, ks);
-  const dw = computeDW(mq, kQ, ndw);
-  const f = computeOutputFactor(dw, pdd);
-
-  document.getElementById('out-aavg').textContent = fmtSci(aavg, 4);
-  document.getElementById('out-bavg').textContent = fmtSci(bavg, 4);
-  document.getElementById('out-cavg').textContent = fmtSci(cavg, 4);
-  document.getElementById('out-mread').textContent = fmtSci(mread, 4);
-  document.getElementById('out-t').textContent = fmt(t, 4);
-  document.getElementById('out-ks').textContent = fmt(ks, 4);
-  document.getElementById('out-kpol').textContent = fmt(kpol, 4);
-  document.getElementById('out-ktp').textContent = fmt(ktp, 4);
-  document.getElementById('out-mq').textContent = fmtSci(mq, 4);
-  document.getElementById('out-dw').textContent = fmt(dw, 4) + ' Gy';
-  document.getElementById('out-f').textContent = fmt(f, 4);
-
-  verdictBox.hidden = false;
-  verdictBox.classList.add('info');
-  verdictBadge.textContent = 'DONE';
-  verdictText.textContent = `Corrected reading ${fmtSci(mq, 4)} C \u2192 ${fmt(dw, 4)} Gy absorbed dose to water \u2192 output factor ${fmt(f, 4)}.`;
-});
-
-document.getElementById('reset-btn').addEventListener('click', function () {
-  clearError();
-  resetReadout();
-});
+  if (aavg === 0 ||
