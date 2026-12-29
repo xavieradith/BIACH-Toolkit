@@ -181,4 +181,50 @@ form.addEventListener('submit', function (e) {
   const bavg = Math.abs(mean(bReadings) * multiplier);
   const cavg = Math.abs(mean(cReadings) * multiplier);
 
-  if (aavg === 0 ||
+  if (aavg === 0 || bavg === 0) {
+    showError('The +300V and +150V average readings must be non-zero (used as denominators).');
+    resetReadout();
+    return;
+  }
+
+  // Per TRS-398 / TG-51, M_raw is the reading at normal operating voltage (+300V)
+  // only; kpol and ks correct this reading for polarity and recombination.
+  const mread = aavg;
+  const t = aavg / bavg;
+  const ks = computeKs(t);
+  const kpol = computeKpol(aavg, cavg);
+  const ktp = computeKtp(temp, pressure, t0, p0);
+  const mq = computeMQ(mread, ktp, kpol, ks);
+  const dw = computeDW(mq, kQ, ndw);
+  const f = computeOutputFactor(dw, pdd);
+
+  document.getElementById('out-aavg').textContent = fmtSci(aavg, 4);
+  document.getElementById('out-bavg').textContent = fmtSci(bavg, 4);
+  document.getElementById('out-cavg').textContent = fmtSci(cavg, 4);
+  document.getElementById('out-mread').textContent = fmtSci(mread, 4);
+  document.getElementById('out-t').textContent = fmt(t, 4);
+  document.getElementById('out-ks').textContent = fmt(ks, 4);
+  document.getElementById('out-kpol').textContent = fmt(kpol, 4);
+  document.getElementById('out-ktp').textContent = fmt(ktp, 4);
+  document.getElementById('out-mq').textContent = fmtSci(mq, 4);
+  document.getElementById('out-dw').textContent = fmt(dw, 4) + ' Gy';
+  document.getElementById('out-f').textContent = fmt(f, 4);
+
+  verdictBox.classList.remove('pass', 'fail', 'info');
+  verdictBox.hidden = false;
+
+  if (t < 1.0 || t > 1.05) {
+    verdictBox.classList.add('fail');
+    verdictBadge.textContent = 'CHECK RATIO';
+    verdictText.textContent = `Voltage ratio t = ${fmt(t, 4)} is outside the valid TRS-398 fit range (1.00\u20131.05). Verify +300V and +150V readings were not swapped. Result: ${fmt(dw, 4)} Gy \u2192 ${fmt(f, 4)} Gy at d_max.`;
+  } else {
+    verdictBox.classList.add('info');
+    verdictBadge.textContent = 'DONE';
+    verdictText.textContent = `Corrected reading ${fmtSci(mq, 4)} C \u2192 ${fmt(dw, 4)} Gy absorbed dose to water \u2192 ${fmt(f, 4)} Gy at d_max (cGy/MU for 100 MU).`;
+  }
+});
+
+document.getElementById('reset-btn').addEventListener('click', function () {
+  clearError();
+  resetReadout();
+});
